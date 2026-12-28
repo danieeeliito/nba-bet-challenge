@@ -1,5 +1,5 @@
 // CONFIGURACIÓN: sustituye estos valores por los de tu proyecto Supabase.
-const SUPABASE_URL = "https://vlwreyncmvzqnfhlosgk.supabase.co/rest/v1/";
+const SUPABASE_URL = "https://vlwreyncmvzqnfhlosgk.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_51mHL1OdySind152lXMBLg_gU30bgdA";
 const configured = !SUPABASE_URL.includes("PEGA_AQUI") && !SUPABASE_ANON_KEY.includes("PEGA_AQUI");
 const client = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
