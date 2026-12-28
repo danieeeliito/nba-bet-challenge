@@ -1,0 +1,100 @@
+// CONFIGURACIÓN: sustituye estos valores por los de tu proyecto Supabase.
+const SUPABASE_URL = "PEGA_AQUI_TU_PROJECT_URL";
+const SUPABASE_ANON_KEY = "PEGA_AQUI_TU_PUBLISHABLE_OR_ANON_KEY";
+const configured = !SUPABASE_URL.includes("PEGA_AQUI") && !SUPABASE_ANON_KEY.includes("PEGA_AQUI");
+const client = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const $ = id => document.getElementById(id);
+let currentUser = null, activeGame = null, legCount = 0, refreshTimer = null;
+const fmt = d => new Date(d).toLocaleString("es-ES",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2400)}
+function showAuth(){ $("authView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("logout").classList.add("hidden");}
+function showApp(){ $("authView").classList.add("hidden"); $("appView").classList.remove("hidden"); $("logout").classList.remove("hidden");}
+function weekKey(d=new Date()){const x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=x.getUTCDay()||7;x.setUTCDate(x.getUTCDate()+4-day);const year=x.getUTCFullYear();const first=new Date(Date.UTC(year,0,1));return `${year}-S${String(Math.ceil((((x-first)/86400000)+1)/7)).padStart(2,"0")}`}
+function switchTab(tab){["games","standings","history"].forEach(t=>{$(t+"Tab").classList.toggle("hidden",t!==tab)});document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.tab)));
+
+async function init(){
+ if(!configured){$("setupNotice").classList.remove("hidden");$("authMsg").textContent="Configura Supabase para empezar.";return;}
+ const {data:{session}}=await client.auth.getSession();
+ if(session){currentUser=session.user;await enterApp();}
+ client.auth.onAuthStateChange(async(_event,session)=>{currentUser=session?.user||null;if(currentUser)await enterApp();else showAuth()});
+}
+async function auth(mode){
+ const email=$("email").value.trim(),password=$("password").value;
+ if(!email||!password){$("authMsg").textContent="Introduce correo y contraseña.";return}
+ $("authMsg").textContent="Conectando…";
+ const result=mode==="login"?await client.auth.signInWithPassword({email,password}):await client.auth.signUp({email,password});
+ $("authMsg").textContent=result.error?result.error.message:(mode==="signup"?"Cuenta creada. Si está activada la confirmación, revisa tu correo.":"Acceso correcto.");
+}
+$("loginBtn").onclick=()=>auth("login");$("signupBtn").onclick=()=>auth("signup");
+$("logout").onclick=async()=>{await client.auth.signOut();showAuth()};
+async function enterApp(){
+ showApp();$("hello").textContent=currentUser.email;
+ $("weekLabel").textContent=weekKey();
+ await Promise.all([loadGames(),loadStandings(),loadHistory()]);
+ clearInterval(refreshTimer);refreshTimer=setInterval(()=>{loadGames();loadStandings()},30000);
+}
+async function loadGames(){
+ const {data:games,error}=await client.from("games").select("*").order("starts_at",{ascending:true}).limit(40);
+ if(error){$("gamesList").innerHTML=`<div class="empty">${esc(error.message)}</div>`;return}
+ if(!games?.length){$("gamesList").innerHTML='<div class="empty">Todavía no hay partidos cargados. Añade los encuentros en la tabla <b>games</b> de Supabase.</div>';return}
+ const {data:statuses}=await client.rpc("get_game_bet_status",{p_game_ids:games.map(g=>g.id)});
+ const statusMap=Object.fromEntries((statuses||[]).map(s=>[s.game_id,s]));
+ const {data:myBets}=await client.from("bets").select("game_id,odds,status,points").eq("user_id",currentUser.id);
+ const myMap=Object.fromEntries((myBets||[]).map(b=>[b.game_id,b]));
+ $("gamesList").innerHTML=games.map(g=>{
+   const started=new Date(g.starts_at)<=new Date(),st=statusMap?.[g.id]||{},mine=myMap[g.id];
+   let reveal=started?"Las apuestas ya son visibles":(st.other_submitted?"El otro jugador ya ha apostado":"");
+   return `<article class="game">
+    <div class="game-top"><span class="eyebrow">${esc(g.league||"NBA")}</span><span class="status ${started?"locked":""}">${started?"EN JUEGO / INICIADO":"PRÓXIMO"}</span></div>
+    <div class="teams">${esc(g.away_team)} <span style="color:#7d8aa0"> @ </span>${esc(g.home_team)}</div>
+    <div class="game-meta"><span>${fmt(g.starts_at)}</span><span>${mine?"Tu apuesta: "+Number(mine.odds).toFixed(2)+"x":"Aún no has apostado"}</span></div>
+    ${reveal?`<div class="small-note">${esc(reveal)}</div>`:""}
+    ${started?`<div class="small-note">Las apuestas de ambos quedan reveladas automáticamente al consultar el partido.</div>`:""}
+    <div class="game-actions"><button class="${mine||started?"secondary":"primary"}" ${mine||started?"disabled":""} onclick="openBet('${g.id}','${esc(g.away_team)} @ ${esc(g.home_team)}','${g.starts_at}')">${mine?"Apuesta bloqueada":started?"Partido iniciado":"Crear apuesta"}</button></div>
+    <div id="reveal-${g.id}"></div>
+   </article>`;
+ }).join("");
+ for(const g of games){if(new Date(g.starts_at)<=new Date())await loadRevealed(g.id)}
+}
+async function loadRevealed(gameId){
+ const {data,error}=await client.rpc("get_revealed_bets",{p_game_id:gameId});
+ if(error||!data?.length)return;
+ const target=$("reveal-"+gameId);if(!target)return;
+ target.innerHTML=data.map(b=>`<div class="bet-row"><span>${esc(b.player_name)}</span><b>${Number(b.odds).toFixed(2)}x · ${esc(b.status)}</b></div>`).join("");
+}
+window.openBet=(id,title,start)=>{
+ activeGame=id;legCount=0;$("dialogGameTitle").textContent=title;$("dialogDeadline").textContent="Cierre: "+fmt(start)+" · No podrás modificarla después de enviarla.";
+ $("legs").innerHTML="";addLeg();$("betMsg").textContent="";$("betDialog").showModal();
+};
+function addLeg(){
+ legCount++;const row=document.createElement("div");row.className="leg";row.innerHTML=`<input class="selection" placeholder="Selección (ej. Tatum 20+ puntos)" maxlength="140"><input class="odd" type="number" min="1.01" step="0.01" placeholder="Cuota" inputmode="decimal">`;
+ row.querySelectorAll("input").forEach(i=>i.addEventListener("input",calcOdds));$("legs").appendChild(row);calcOdds();
+}
+$("addLeg").onclick=addLeg;
+function calcOdds(){let total=1;let valid=true;document.querySelectorAll("#legs .odd").forEach(i=>{const n=Number(i.value);if(!n||n<1.01)valid=false;else total*=n});$("totalOdds").textContent=valid?total.toFixed(2):"—"}
+$("submitBet").onclick=async()=>{
+ const rows=[...document.querySelectorAll("#legs .leg")].map(r=>({selection:r.querySelector(".selection").value.trim(),odds:Number(r.querySelector(".odd").value)}));
+ if(!rows.length||rows.some(x=>!x.selection||!Number.isFinite(x.odds)||x.odds<1.01)){$("betMsg").textContent="Completa cada selección y su cuota (mínimo 1,01).";return}
+ const odds=rows.reduce((a,x)=>a*x.odds,1);
+ $("submitBet").disabled=true;$("betMsg").textContent="Bloqueando apuesta…";
+ const {error}=await client.rpc("submit_bet",{p_game_id:activeGame,p_legs:rows,p_odds:Number(odds.toFixed(4))});
+ $("submitBet").disabled=false;
+ if(error){$("betMsg").textContent=error.message;return}
+ $("betDialog").close();toast("Apuesta bloqueada");await loadGames();
+};
+async function loadStandings(){
+ const {data,error}=await client.rpc("get_weekly_standings",{p_week:weekKey()});
+ if(error){$("standings").innerHTML=`<div class="empty">${esc(error.message)}</div>`;return}
+ if(!data?.length){$("standings").innerHTML='<div class="empty">Aún no hay puntos esta semana.</div>';return}
+ $("standings").innerHTML=data.map((p,i)=>`<div class="player"><div><b>${esc(p.player_name)}</b><div class="sub">${i===0?"En cabeza": "Clasificación semanal"} · Mejor cuota ganadora: ${p.best_winning_odds?Number(p.best_winning_odds).toFixed(2)+"x":"—"}</div></div><div class="points">${Number(p.points).toFixed(2)}</div></div>`).join("");
+}
+async function loadHistory(){
+ const {data,error}=await client.from("weekly_winners").select("*").order("week_key",{ascending:false}).limit(30);
+ if(error){$("history").innerHTML=`<div class="empty">${esc(error.message)}</div>`;return}
+ $("history").innerHTML=data?.length?data.map(w=>`<div class="player"><div><b>${esc(w.player_name)}</b><div class="sub">${esc(w.week_key)}</div></div><span class="status">GANADOR · 20 €</span></div>`).join(""):'<div class="empty">El palmarés aparecerá cuando se registren los primeros ganadores.</div>';
+}
+$("refreshBtn").onclick=()=>{loadGames();loadStandings();toast("Actualizado")};
+init();
