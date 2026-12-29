@@ -1,4 +1,4 @@
-// CONFIGURACIÓN: sustituye estos valores por los de tu proyecto Supabase.
+
 const SUPABASE_URL = "https://vlwreyncmvzqnfhlosgk.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_51mHL1OdySind152lXMBLg_gU30bgdA";
 const configured = !SUPABASE_URL.includes("PEGA_AQUI") && !SUPABASE_ANON_KEY.includes("PEGA_AQUI");
@@ -47,13 +47,13 @@ async function loadGames(){
  $("gamesList").innerHTML=games.map(g=>{
    const started=new Date(g.starts_at)<=new Date(),st=statusMap?.[g.id]||{},mine=myMap[g.id];
    let reveal=started?"Las apuestas ya son visibles":(st.other_submitted?"El otro jugador ya ha apostado":"");
-   return `<article class="game">
+   return `<article class="game" style="${mine?'filter:grayscale(1);opacity:.55;':''}">
     <div class="game-top"><span class="eyebrow">${esc(g.league||"NBA")}</span><span class="status ${started?"locked":""}">${started?"EN JUEGO / INICIADO":"PRÓXIMO"}</span></div>
     <div class="teams">${esc(g.away_team)} <span style="color:#7d8aa0"> @ </span>${esc(g.home_team)}</div>
-    <div class="game-meta"><span>${fmt(g.starts_at)}</span><span>${mine?"Tu apuesta: "+Number(mine.odds).toFixed(2)+"x":"Aún no has apostado"}</span></div>
+    <div class="game-meta"><span>${fmt(g.starts_at)}</span><span>${mine?"YA HAS APOSTADO · Cuota: "+Number(mine.odds).toFixed(2)+"x":"Aún no has apostado"}</span></div>
     ${reveal?`<div class="small-note">${esc(reveal)}</div>`:""}
     ${started?`<div class="small-note">Las apuestas de ambos quedan reveladas automáticamente al consultar el partido.</div>`:""}
-    <div class="game-actions"><button class="${mine||started?"secondary":"primary"}" ${mine||started?"disabled":""} onclick="openBet('${g.id}','${esc(g.away_team)} @ ${esc(g.home_team)}','${g.starts_at}')">${mine?"Apuesta bloqueada":started?"Partido iniciado":"Crear apuesta"}</button></div>
+    <div class="game-actions"><button class="${mine||started?"secondary":"primary"}" ${mine||started?"disabled":""} onclick="openBet('${g.id}','${esc(g.away_team)} @ ${esc(g.home_team)}','${g.starts_at}')">${mine?"YA HAS APOSTADO":started?"Partido iniciado":"Crear apuesta"}</button></div>
     <div id="reveal-${g.id}"></div>
    </article>`;
  }).join("");
