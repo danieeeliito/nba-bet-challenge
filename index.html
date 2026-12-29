@@ -44,6 +44,7 @@
 
         <nav class="tabs">
           <button class="tab active" data-tab="games">Partidos</button>
+          <button class="tab" data-tab="mybets">Mis apuestas</button>
           <button class="tab" data-tab="standings">Clasificación</button>
           <button class="tab" data-tab="history">Palmarés</button>
         </nav>
@@ -51,6 +52,11 @@
         <section id="gamesTab">
           <div class="section-head"><div><p class="eyebrow">NBA</p><h2>Partidos disponibles</h2></div><button id="refreshBtn" class="ghost">Actualizar</button></div>
           <div id="gamesList" class="stack"><div class="empty">Cargando partidos…</div></div>
+        </section>
+
+        <section id="mybetsTab" class="hidden">
+          <div class="section-head"><div><p class="eyebrow">TUS PRONÓSTICOS</p><h2>Mis apuestas</h2></div></div>
+          <div id="myBetsList" class="stack"><div class="empty">Cargando tus apuestas…</div></div>
         </section>
 
         <section id="standingsTab" class="hidden">
@@ -66,9 +72,9 @@
       </section>
     </main>
     <footer>
-  NBA BET CHALLENGE · Juego privado entre dos personas<br>
-  <a href="https://sportscore.com/" title="Sports data by SportScore">Powered by SportScore</a>
-</footer>
+      NBA BET CHALLENGE · Juego privado entre dos personas<br>
+      <a href="https://sportscore.com/" title="Sports data by SportScore">Powered by SportScore</a>
+    </footer>
   </div>
 
   <dialog id="betDialog">
