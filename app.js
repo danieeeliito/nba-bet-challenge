@@ -1,4 +1,3 @@
-
 const SUPABASE_URL = "https://vlwreyncmvzqnfhlosgk.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_51mHL1OdySind152lXMBLg_gU30bgdA";
 const configured = !SUPABASE_URL.includes("PEGA_AQUI") && !SUPABASE_ANON_KEY.includes("PEGA_AQUI");
@@ -42,8 +41,11 @@ async function loadGames(){
  if(!games?.length){$("gamesList").innerHTML='<div class="empty">Todavía no hay partidos cargados. Añade los encuentros en la tabla <b>games</b> de Supabase.</div>';return}
  const {data:statuses}=await client.rpc("get_game_bet_status",{p_game_ids:games.map(g=>g.id)});
  const statusMap=Object.fromEntries((statuses||[]).map(s=>[s.game_id,s]));
- const {data:myBets}=await client.from("bets").select("game_id,odds,status,points").eq("user_id",currentUser.id);
+
+ const {data:myBets,error:myBetsError}=await client.rpc("get_my_game_bets",{p_game_ids:games.map(g=>g.id)});
+ if(myBetsError){$("gamesList").innerHTML=`<div class="empty">No se pudieron cargar tus apuestas: ${esc(myBetsError.message)}</div>`;return}
  const myMap=Object.fromEntries((myBets||[]).map(b=>[b.game_id,b]));
+
  $("gamesList").innerHTML=games.map(g=>{
    const started=new Date(g.starts_at)<=new Date(),st=statusMap?.[g.id]||{},mine=myMap[g.id];
    let reveal=started?"Las apuestas ya son visibles":(st.other_submitted?"El otro jugador ya ha apostado":"");
